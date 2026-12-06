@@ -1,4 +1,5 @@
 import {activities, weeklyTraining} from './insights.js?v=coach-revision';
+import {historyByExercise,exerciseSeries,historyCsv} from './coach-history.js?v=20261206.1';
 import {measurements} from './data.js?v=20261115.1';
 import {setSummary} from './core.js?v=20261115.1';
 import {button, el, field} from './ui.js?v=20261115.1';
@@ -47,29 +48,53 @@ function chart(title, points, unit) {
   return list(title,rows);
 }
 
-function progress(log) {
-  const names = [...new Set(log.map(item=>item.exercise))].sort((a,b)=>a.localeCompare(b,'it'));
-  if (!names.length) return list('Progressi per esercizio',[]);
-  const select = el('select',{},names.map(name=>el('option',{value:name},name)));
-  const output = el('div',{class:'coach-profile-grid'});
+function barChart(title,points,unit) {
+  if(!points.length)return list(title,[]);
+  const max=Math.max(1,...points.map(point=>point.value));
+  return list(title,points.map(point=>el('div',{class:'coach-chart-point'},
+    el('small',{},point.date),
+    el('span',{class:'coach-chart-bar',style:'--fill:'+Math.round(point.value/max*100)+'%','aria-label':title+' '+point.date+' '+point.value+' '+unit}),
+    el('strong',{},format.format(point.value)+(unit?' '+unit:'')))));
+}
+function exportCsv(name,content) {
+  const blob=new Blob([content],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob);
+  const a=el('a',{href:url,download:'LR-storico-'+name.toLocaleLowerCase('it-IT').replace(/[^a-z0-9]+/g,'-')+'.csv'});
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function progress(plan) {
+  const groups=historyByExercise(plan);
+  const keys=[...groups.keys()].sort((a,b)=>groups.get(a).name.localeCompare(groups.get(b).name,'it'));
+  if(!keys.length)return list('Progressi per esercizio',[]);
+  const selector=el('select',{'aria-label':'Seleziona esercizio'},...keys.map(key=>el('option',{value:key},groups.get(key).name)));
+  const period=el('select',{'aria-label':'Periodo dei progressi'},
+    el('option',{value:'12'},'Ultime 12 sessioni'),
+    el('option',{value:'24'},'Ultime 24 sessioni'),
+    el('option',{value:'all'},'Tutte le sessioni'));
+  const output=el('div',{class:'coach-profile-grid'});
+  const exportButton=button('Esporta storico CSV',()=>exportCsv(groups.get(selector.value).name,historyCsv(groups.get(selector.value))));
   function draw() {
-    const records = log.filter(item=>item.exercise===select.value).slice(0,12).reverse();
-    const points = records.flatMap(item=>{
-      const sets = item.series.map(set=>({kg:numeric(set.kg),reps:numeric(set.rip)})).filter(set=>Number.isFinite(set.kg));
-      if (!sets.length) return [];
-      const kg = Math.max(...sets.map(set=>set.kg));
-      const reps = sets.filter(set=>set.kg===kg && Number.isInteger(set.reps)).map(set=>set.reps);
-      return [{label:item.date,kg,reps:reps.length?Math.max(...reps):null}];
-    });
-    output.replaceChildren(
-      chart('Carico massimo',points.map(p=>({label:p.label,value:p.kg})),'kg'),
-      chart('Ripetizioni al carico massimo',points.filter(p=>p.reps!==null).map(p=>({label:p.label,value:p.reps})),'rip'),
-      list('Serie registrate',records.slice().reverse().map(detail))
-    );
+    const group=groups.get(selector.value),all=exerciseSeries(group),limit=period.value==='all'?all.length:Number(period.value),shown=all.slice(-limit);
+    const loads=shown.filter(item=>item.maxLoad!==null).map(item=>({date:item.date,value:item.maxLoad}));
+    const reps=shown.filter(item=>item.repsAtMax!==null).map(item=>({date:item.date,value:item.repsAtMax}));
+    const volumes=shown.filter(item=>item.volume>0).map(item=>({date:item.date,value:item.volume}));
+    const first=all.find(item=>item.maxLoad!==null),last=[...all].reverse().find(item=>item.maxLoad!==null);
+    const summary=el('div',{class:'coach-history-summary'},
+      el('div',{},el('small',{},'Sessioni'),el('strong',{},String(all.length))),
+      el('div',{},el('small',{},'Carico iniziale'),el('strong',{},first?format.format(first.maxLoad)+' kg':'—')),
+      el('div',{},el('small',{},'Ultimo carico'),el('strong',{},last?format.format(last.maxLoad)+' kg':'—')));
+    const details=[...all].reverse().map(item=>el('details',{class:'coach-history-record'},
+      el('summary',{},item.date+' · '+item.sets+' serie'+(item.maxLoad!==null?' · '+format.format(item.maxLoad)+' kg':'')),
+      el('p',{class:'muted'},item.series.map((set,i)=>(i+1)+') '+setSummary(set)).join(' · ')),
+      item.note?el('p',{},'Nota atleta: '+item.note):null));
+    output.replaceChildren(summary,
+      el('p',{class:'muted'},'I risultati precedenti restano consultabili anche dopo un cambio di scheda. I circuiti combinati non sono convertiti in un unico carico.'),
+      barChart('Carico massimo',loads,'kg'),
+      barChart('Ripetizioni al carico massimo',reps,'rip'),
+      barChart('Volume (kg × rip.)',volumes,'kg'),
+      list('Tutte le sessioni di '+group.name,details));
   }
-  select.onchange=draw;
-  draw();
-  return el('div',{},field('Esercizio',select),output);
+  selector.onchange=draw;period.onchange=draw;draw();
+  return el('div',{},el('div',{class:'coach-history-actions'},field('Esercizio',selector),field('Periodo grafico',period),exportButton),output);
 }
 
 export function mountCoachProfile(plan,id,onEdit) {
@@ -79,7 +104,7 @@ export function mountCoachProfile(plan,id,onEdit) {
   const sections = {
     'Attività atleta':()=>list('Ultime serie',log.slice(0,4).map(detail)),
     'Registro':()=>register(log),
-    'Progressi':()=>progress(log),
+    'Progressi':()=>progress(plan),
     'Continuità':()=>el('div',{},
       el('p',{class:'muted'},'Giorni con attività nelle ultime 6 settimane. Per calcolare l’aderenza servono le sedute previste.'),
       chart('Giorni registrati',weeklyTraining(plan).map(item=>({label:item.label,value:item.count})),'')),

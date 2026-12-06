@@ -116,12 +116,34 @@ function exercise(ex,index){const log=draft[day][index],target=targetInfo(ex.tar
  body.append(el('div',{class:'exercise-tools'},button('+ Aggiungi serie',()=>{const previous=log.serie.at(-1),s={kg:previous?.kg??'',rip:'',check:false,freeText:true};log.serie.push(s);drawRound(s,log.serie.length-1);update();}),button('Ripeti ultimi carichi',()=>{const previous=exerciseHistory(ex).at(-1)?.serie?.at(-1);if(!previous)return;delete log.groupWeightText;log.serie.forEach(s=>{s.check=false;s.kg=previous.kg??'';s.freeText=true;delete s.components;});update();renderTrainingOnly();}),button('Avvia recupero',()=>rest(restDuration(ex),restKey(ex)))));
 }
 body.append(personalRest(ex,card));const details=el('details',{},el('summary',{},'Storico e note'));const url=safeURL(ex.video);if(url)details.append(el('p',{},el('a',{href:url,target:'_blank',rel:'noopener noreferrer'},'Apri video tecnica ↗')));if(exerciseHistory(ex).length){[...exerciseHistory(ex)].reverse().slice(0,5).forEach(r=>details.append(el('p',{class:'muted'},`${r.data} · ${r.serie.map(setSummary).join(' / ')}`)));}else details.append(el('p',{class:'muted'},'Il tuo storico inizierà qui.'));const notes=el('textarea',{rows:2,placeholder:'Come ti sei sentito?',value:log.note});notes.oninput=()=>{log.note=notes.value;store();};details.append(field('Note personali',notes));body.append(details);card.append(body);return card;}
+function pendingSets(){
+ return draft[day].flatMap((log,exercise)=>log.serie.flatMap((s,series)=>{
+  const filled=String(s.rip??'').trim() || (targetInfo(program[day].esercizi[exercise].target).weightOnly && String(s.kg??'').trim());
+  return !s.check && filled?[{exercise,series}]:[];
+ }));
+}
+function reviewPartial(pending,completed){
+ return new Promise(resolve=>{
+  const dialog=el('dialog',{'aria-label':'Controlla le serie'});
+  const first=pending[0];
+  const count=pending.length;
+  dialog.append(el('h2',{},'Controlla le serie'),el('p',{},completed+' pronte per il registro · '+count+' da confermare.'),el('p',{},'Le serie compilate senza conferma restano in bozza.'),button('Rivedi '+(count===1?'la serie':'le '+count+' serie'),()=>dialog.close('review'),'primary'),button('Salva solo le confermate',()=>dialog.close('save')));
+  dialog.addEventListener('close',()=>{
+   dialog.remove();
+   if(dialog.returnValue==='review')document.querySelectorAll('article.exercise')[first.exercise]?.querySelectorAll('.set-confirm')[first.series]?.focus();
+   resolve(dialog.returnValue==='save');
+  },{once:true});
+  document.body.append(dialog);dialog.showModal();
+ });
+}
 async function save(){
  if(busy)return;
  const completed=draft[day].flatMap(ex=>ex.serie).filter(set=>set.check).length;
  if(!completed){toast('Conferma almeno una serie con il cerchietto prima di salvare.');return;}
  for(const [i,log] of draft[day].entries())for(const [j,set] of log.serie.entries())if(set.check){const invalid=validateSet(set,targetInfo(program[day].esercizi[i].target));if(invalid){toast(invalid.message);document.querySelectorAll('article.exercise')[i]?.querySelectorAll('.compact-round')[j]?.querySelectorAll('input')[invalid.field==='kg'?0:1]?.focus();return;}}
- if(!workspaceLock?.check())return;
+ const pending=pendingSets();
+ if(pending.length && !await reviewPartial(pending,completed))return;
+ if(busy||!workspaceLock?.check())return;
  busy=true;updateProgress();
  try{
   const latest=await loadRows(user.app_metadata.client_id);

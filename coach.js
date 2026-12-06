@@ -2,7 +2,7 @@ import {parseProgramText} from './program-import.js?v=20261115.2';
 import {mountCoachPortal} from './portal.js?v=20261115.1';
 import {mediaThumb} from './media.js?v=20261115.1';
 import {identity,isDemo,listAthletes,loadRows,saveProgram,coachAccount,logout,validateId} from './data.js?v=20261115.1';
-import {normalize,clone,safeURL,renameExercise,validTarget,preserveHistory,validCircuits,targetInfo} from './core.js?v=20261115.1';
+import {exerciseHistory,setSummary,normalize,clone,safeURL,renameExercise,validTarget,preserveHistory,validCircuits,targetInfo} from './core.js?v=20261115.1';
 import {mountCoachProfile} from './coach-profile.js?v=coach-revision';
 import {exerciseOptions,findExercise} from './exercise-library.js?v=20261115.1';
 import {$,el,button,toast,error,field} from './ui.js?v=20261115.1';
@@ -113,10 +113,26 @@ function exCard(ex,i){
  const card=el('article',{class:'editor-card'+(open?'':' is-collapsed')});
  const content=el('div',{class:'editor-content',id:'editor-'+crypto.randomUUID()});content.hidden=!open;
  const summaryName=el('strong',{},ex.nome||'Nuovo esercizio'),summaryMeta=el('small',{},`${ex.target||'3x10'} · Recupero ${ex.recupero??90}s`);
- function refreshSummary(){summaryName.textContent=ex.nome||'Nuovo esercizio';summaryMeta.textContent=`${ex.target||'3x10'} · Recupero ${ex.recupero??90}s`;}
+ const comparison=el('section',{class:'recent-performance','aria-label':'Ultime prestazioni'});
+ function refreshComparison(){
+  const time=record=>{
+   const [d,m,y]=String(record.data||'').split('/');
+   return Date.parse(record.saved_at||'') || Date.UTC(+y,+m-1,+d) || 0;
+  };
+  const last=exerciseHistory(ex).filter(r=>r.serie?.length).sort((a,b)=>time(b)-time(a)).slice(0,2);
+  comparison.hidden=!last.length;
+  comparison.replaceChildren(...last.map((r,i)=>{
+   const sets=r.serie;
+   const same=sets.every(s=>s.kg===sets[0].kg && /^\d+(?:[.,]\d+)?$/.test(String(s.kg)) && /^\d+$/.test(String(s.rip)) && !s.components?.length);
+   const values=same?sets[0].kg+' kg · '+sets.map(s=>s.rip).join(' / ')+' rip. · '+sets.reduce((n,s)=>n+Number(s.rip),0)+' totali':sets.map((s,j)=>'Serie '+(j+1)+' · '+setSummary(s)).join(' | ');
+   return el('p',{},el('strong',{},(i?'Penultima':'Ultima')+' seduta · '+(r.data||'Data non disponibile')),el('br'),values);
+  }));
+ }
+ refreshComparison();
+ function refreshSummary(){refreshComparison();summaryName.textContent=ex.nome||'Nuovo esercizio';summaryMeta.textContent=`${ex.target||'3x10'} · Recupero ${ex.recupero??90}s`;}
  const toggle=button(open?'Riduci':'Modifica',()=>{const next=content.hidden;content.hidden=!next;expandedCards.set(ex,next);card.classList.toggle('is-collapsed',!next);refreshSummary();toggle.textContent=next?'Riduci':'Modifica';toggle.setAttribute('aria-expanded',String(next));},'editor-toggle',{'aria-expanded':String(open),'aria-controls':content.id});
  card.append(el('div',{class:'editor-head'},el('div',{class:'editor-heading'},el('div',{class:'eyebrow'},`ESERCIZIO ${i+1}`),summaryName,summaryMeta),el('div',{class:'actions'},toggle,button('↑',()=>{if(i){const a=program[day].esercizi;[a[i-1],a[i]]=[a[i],a[i-1]];changed();render();}},'quiet',{'aria-label':'Sposta esercizio su'}),button('↓',()=>{const a=program[day].esercizi;if(i<a.length-1){[a[i+1],a[i]]=[a[i],a[i+1]];changed();render();}},'quiet',{'aria-label':'Sposta esercizio giù'}),button('Duplica',()=>{const copy=clone(ex);delete copy.storico;delete copy.ultimo_peso;expandedCards.set(copy,true);program[day].esercizi.splice(i+1,0,copy);changed();render();}),button('Rimuovi',()=>{if(confirm('Rimuovere questo esercizio dal programma attivo? Lo storico sarà conservato al salvataggio.')){program[day].esercizi.splice(i,1);changed();render();}},'danger'))));
- content.append(inputField('Codice circuito (uguale per gli esercizi abbinati)',ex.circuit_id||'',v=>ex.circuit_id=v.trim()),exerciseNameField(ex,refreshSummary),el('div',{class:'grid2'},targetField(ex,refreshSummary),inputField('Recupero (secondi)',ex.recupero??90,v=>{ex.recupero=Number(v);refreshSummary();},'number')),noteField(ex));
+ content.append(comparison,inputField('Codice circuito (uguale per gli esercizi abbinati)',ex.circuit_id||'',v=>ex.circuit_id=v.trim()),exerciseNameField(ex,refreshSummary),el('div',{class:'grid2'},targetField(ex,refreshSummary),inputField('Recupero (secondi)',ex.recupero??90,v=>{ex.recupero=Number(v);refreshSummary();},'number')),noteField(ex));
  const details=el('details',{},el('summary',{},'Video e dimostrazioni'));if(ex.gifs?.length||ex.gif)details.append(mediaThumb(ex));details.append(inputField('Link video HTTPS',ex.video||'',v=>ex.video=v));details.append(mediaPicker(ex));(ex.gifs||(ex.gif?[ex.gif]:[])).forEach((src,j)=>details.append(el('div',{class:'row spread'},el('small',{},src),button('Rimuovi',()=>{ex.gifs=ex.gifs||(ex.gif?[ex.gif]:[]);ex.gifs.splice(j,1);delete ex.gif;changed();render();}))));content.append(details);card.append(content);return card;
 }
 function exportDraft(){const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify({client_id:id,programma:program},null,2)],{type:'application/json'})),download:`${id}-programma.json`});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}

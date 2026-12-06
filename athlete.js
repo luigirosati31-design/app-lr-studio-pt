@@ -2,7 +2,7 @@ import {whatsappURL} from './portal-contact.js?v=20261115.1';
 import {makePortal,glyph} from './portal.js?v=20261115.1';
 import {mediaThumb} from './media.js?v=20261115.1';
 import {identity,isDemo,loadRows,saveWorkout,logout,measurements,saveMeasurements,massage,config} from './data.js?v=20261115.1';
-import {normalize,makeDraft,recordDay,payloads,clone,safeURL,targetInfo,exerciseHistory,validateSet,remainingDraft,targetLabel,shouldRest,groupNames,syncGroup,setSummary,prepareLog,setReady,autoSeries,confirmSet} from './core.js?v=20261115.4';
+import {normalize,makeDraft,recordDay,workoutIsStored,clone,safeURL,targetInfo,exerciseHistory,validateSet,remainingDraft,targetLabel,shouldRest,groupNames,syncGroup,setSummary,prepareLog,setReady,autoSeries,confirmSet} from './core.js?v=revision-20261206';
 import {activities,daysWithActivity,measurementTrend,weeklyTraining,strengthChanges} from './insights.js?v=20261115.1';
 import {$,el,button,toast,error,field,hero} from './ui.js?v=20261115.1';
 import {readDraft,writeDraft,cachedProgram,recoverDraft,recoveryTarget,prescription,hasLog,downloadDraft} from './drafts.js?v=20261115.1';
@@ -129,12 +129,20 @@ async function save(){
   rows=latest;program=normalize(rows);
   const savedDay=day;
   const updated=recordDay(program,draft,day,new Date().toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}));
-  store(); // Conserva l'identificativo prima della richiesta: il retry è idempotente.
-  const nextPayloads=payloads(rows,updated);
-  await saveWorkout(rows,updated);
-  try{rows=await loadRows(user.app_metadata.client_id);}catch{
-   rows=rows.map(row=>({...row,dati_scheda:nextPayloads.find(p=>p.id===row.id)?.value||row.dati_scheda}));
-   toast('Allenamento salvato. La scheda aggiornata sarà disponibile alla prossima apertura.');
+  store(); // Mantiene gli identificativi per riconoscere un invio gia acquisito.
+  if(!workoutIsStored(program,draft[savedDay])){
+   let requestError;
+   try{await saveWorkout(rows,updated);}catch(e){requestError=e;}
+   let verified;
+   try{verified=await loadRows(user.app_metadata.client_id);}catch{
+    if(requestError?.code==='program_changed')throw requestError;
+    throw Error('Salvataggio da verificare. Riprova da questa scheda: le serie restano nella bozza.');
+   }
+   if(!workoutIsStored(normalize(verified),draft[savedDay])){
+    if(requestError)throw requestError;
+    throw Error('Le serie non risultano ancora nel registro. Riprova da questa scheda.');
+   }
+   rows=verified;
   }
   draft=remainingDraft(updated,draft,savedDay);program=updated;applyUpdatedRows(rows);sessionStart=0;stopRest();store();
   refreshRequired=false;$('#error').replaceChildren();

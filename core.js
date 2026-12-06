@@ -93,6 +93,27 @@ export function recordDay(program, draft, dayIndex, date) {
   });
   return result;
 }
+
+function savedSetValues(set) {
+  return [set.kg, set.rip, !!set.freeText, (set.components || []).map(part => [part.name, part.kg, part.rip])];
+}
+
+export function workoutIsStored(program, dayDraft) {
+  const history = program.flatMap(day => day.esercizi.flatMap(ex => ex.storico || []));
+  return dayDraft.every(log => {
+    const confirmed = log.serie.filter(set => set.check);
+    if (!confirmed.length) return true;
+    return history.some(record =>
+      record.session_id === log.sessionId &&
+      (!log.note || record.note === log.note) &&
+      confirmed.every(set => set.set_id && record.serie?.some(saved =>
+        saved.set_id === set.set_id &&
+        JSON.stringify(savedSetValues(saved)) === JSON.stringify(savedSetValues(set))
+      ))
+    );
+  });
+}
+
 // Preserve history independently of edits/removals in the active prescription.
 // Archived records remain in storico (supported by the current database guard).
 export function preserveHistory(next,previous){

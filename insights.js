@@ -15,7 +15,7 @@ export function activities(program){
     for(const ex of day.esercizi||[]){
       for(const record of Array.isArray(ex.storico)?ex.storico:[]){
         if(!Array.isArray(record.serie)||!record.serie.length)continue;
-        items.push({dayIndex,day:day.titolo,exercise:record.exercise_name||ex.nome||'Esercizio',date:record.data||'',savedAt:record.saved_at||'',sets:record.serie.length,note:record.note||'',series:record.serie});
+        items.push({dayIndex,day:day.titolo,exercise:record.exercise_name||ex.nome||'Esercizio',date:record.data||'',savedAt:record.saved_at||'',sessionId:record.session_id||'',sets:record.serie.length,note:record.note||'',series:record.serie});
       }
     }
   }

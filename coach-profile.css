@@ -6,3 +6,14 @@
 .portal-coach .coach-chart-point{display:grid;grid-template-columns:minmax(65px,auto) minmax(0,1fr) 70px;gap:8px;align-items:center;margin:9px 0}
 .portal-coach .coach-chart-bar{height:8px;border-radius:4px;background:linear-gradient(to right,#efc858 var(--fill),#30363b var(--fill))}
 .portal-coach .coach-chart-point strong{text-align:right;font-size:12px}
+
+.portal-coach .coach-history-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}
+.portal-coach .coach-history-actions>label{flex:1;min-width:145px}
+.portal-coach .coach-history-actions button{margin-bottom:4px}
+.portal-coach .coach-history-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.portal-coach .coach-history-summary>div{background:#171a1c;border:1px solid #383b3c;border-radius:10px;padding:12px;display:grid;gap:6px;min-width:0}
+.portal-coach .coach-history-summary small{color:#b4b8bb;font-size:10px}
+.portal-coach .coach-history-summary strong{color:#efc858;font-size:17px;overflow-wrap:anywhere}
+.portal-coach .coach-history-record{border-bottom:1px solid #363a3c;padding:9px 0}
+.portal-coach .coach-history-record summary{cursor:pointer}
+@media(max-width:480px){.portal-coach .coach-history-summary strong{font-size:14px}.portal-coach .coach-chart-point{grid-template-columns:72px minmax(0,1fr) 64px;gap:5px}}

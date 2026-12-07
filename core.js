@@ -47,7 +47,25 @@ export function validTarget(target){
 export function makeDraft(program) {
   return program.map(day => {const sessionId=crypto.randomUUID();return day.esercizi.map(ex => ({sessionId,note:'',serie:Array.from({length:targetInfo(ex.target).count},()=>({kg:'',rip:'',check:false}))}));});
 }
-const exerciseName=value=>String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+export const exerciseName=value=>String(value||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+export function historyByName(program, name) {
+  const key = exerciseName(name);
+  if (!key) return [];
+  const records = [];
+  for (const day of program) {
+    for (const owner of day.esercizi || []) {
+      for (const record of owner.storico || []) {
+        if (record.serie?.length && exerciseName(record.exercise_name || owner.nome) === key) records.push(record);
+      }
+    }
+  }
+  function time(record) {
+    const [day, month, year] = String(record.data || '').split('/');
+    return Date.parse(record.saved_at) || Date.UTC(+year,+month-1,+day) || Date.parse(record.data) || 0;
+  }
+  return records.sort((a,b)=>time(a)-time(b));
+}
+
 export function exerciseHistory(ex){return (Array.isArray(ex.storico)?ex.storico:[]).filter(record=>!record.exercise_name||exerciseName(record.exercise_name)===exerciseName(ex.nome));}
 export function renameExercise(ex,nextName,previousName=ex.nome){
  const same=exerciseName(nextName)===exerciseName(previousName),oldWeight=ex.ultimo_peso;

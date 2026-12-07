@@ -1,6 +1,7 @@
+import {measurementForm} from './measurement-form.js?v=20261207.1';
 import {activities, weeklyTraining} from './insights.js?v=coach-revision';
 import {historyByExercise,exerciseSeries,historyCsv} from './coach-history.js?v=20261206.1';
-import {measurements} from './data.js?v=20261115.1';
+import {measurements} from './data.js?v=20261207.1';
 import {setSummary} from './core.js?v=20261115.1';
 import {button, el, field} from './ui.js?v=20261115.1';
 
@@ -110,11 +111,12 @@ export function mountCoachProfile(plan,id,onEdit) {
       chart('Giorni registrati',weeklyTraining(plan).map(item=>({label:item.label,value:item.count})),'')),
     'Misure':async()=>{
       const rows = await measurements(id);
-      return list('Misure corporee',rows.map(row=>el('div',{class:'coach-activity-row'},
+      const history=list('Misure corporee',rows.map(row=>el('div',{class:'coach-activity-row'},
         el('strong',{},new Date(row.created_at).toLocaleDateString('it-IT')),
-        el('p',{},[['peso','Peso','kg'],['vita','Vita','cm'],['fianchi','Fianchi','cm'],['petto','Petto','cm'],['coscia','Coscia','cm'],['braccio','Braccio','cm']]
+        el('p',{},[['peso','Peso','kg'],['vita','Vita','cm'],['fianchi','Fianchi','cm'],['petto','Petto','cm'],['coscia','Coscia','cm'],['quadricipiti','Quadricipiti','cm'],['spalle','Spalle','cm'],['polpacci','Polpacci','cm'],['braccio','Braccio','cm']]
           .filter(([key])=>row[key]!==null && row[key]!==undefined && row[key]!=='')
           .map(([key,label,unit])=>label+' '+row[key]+' '+unit).join(' · ') || 'Nessun valore'))));
+      return el('div',{},measurementForm(id,()=>show('Misure')),history);
     }
   };
   let request=0;
